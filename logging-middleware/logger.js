@@ -1,11 +1,22 @@
-require("dotenv").config();
 const axios = require("axios");
 
-const LOG_API = process.env.LOG_API || "http://4.224.186.213/evaluation-service/logs";
+const getEnv = (key) => {
+    if (typeof process !== "undefined" && process.env && process.env[key]) {
+        return process.env[key];
+    }
+    if (typeof window !== "undefined" && window.__ENV__ && window.__ENV__[key]) {
+        return window.__ENV__[key];
+    }
+    return null;
+};
+
+const LOG_API = getEnv("LOG_API") || "http://4.224.186.213/evaluation-service/logs";
 
 async function Log(stack, level, packageName, message) {
     try {
         console.log("Sending request...");
+
+        const token = getEnv("ACCESS_TOKEN") || (typeof localStorage !== "undefined" ? localStorage.getItem("ACCESS_TOKEN") : "");
 
         const response = await axios.post(
             LOG_API,
@@ -17,7 +28,7 @@ async function Log(stack, level, packageName, message) {
             },
             {
                 headers: {
-                    Authorization: `Bearer ${process.env.ACCESS_TOKEN}`,
+                    Authorization: `Bearer ${token}`,
                     "Content-Type": "application/json",
                 },
             }
