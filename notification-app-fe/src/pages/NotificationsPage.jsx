@@ -1,86 +1,138 @@
-import { useState } from "react";
-import {
-  Alert,
-  Badge,
-  Box,
-  CircularProgress,
-  Divider,
-  Pagination,
-  Stack,
-  Typography,
-} from "@mui/material";
-import NotificationsIcon from "@mui/icons-material/Notifications";
+import { useEffect, useState } from "react";
+import { fetchNotifications } from "../api/notificationApi";
+import { Log } from "logging-middleware";
+import "./NotificationsPage.css";
 
-import { NotificationCard } from "../components/NotificationCard";
-import { NotificationFilter } from "../components/NotificationFilter";
-import { useNotifications } from "../hooks/useNotifications";
+const typePriority = {
+    "Placement": 3,
+    "Result": 2,
+    "Event": 1
+};
 
-export function NotificationsPage() {
-  const [filter, setFilter] = useState();
-  const [page, setPage] = useState("1");
+const sortNotifications = (notifications) => {
+    return notifications.sort((a, b) => {
+        // Sort by type priority
+        const priorityA = typePriority[a.Type] || 0;
+        const priorityB = typePriority[b.Type] || 0;
+        
+        if (priorityA !== priorityB) {
+            return priorityB - priorityA; // Higher priority first
+        }
+        
+        // Break ties with newest timestamp
+        return new Date(b.Timestamp).getTime() - new Date(a.Timestamp).getTime();
+    });
+};
 
-  const { notifications, totalPages, loading, error } = useNotifications();
+const NotificationsPage = () => {
+    const [notifications, setNotifications] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [filterType, setFilterType] = useState("");
+    const [readIds, setReadIds] = useState(new Set());
+    const [page, setPage] = useState(1);
 
-  const unreadCount = 2;
+    useEffect(() => {
+        Log("frontend", "info", "page", "Notifications page loaded");
+        loadNotifications();
+    }, [page, filterType]);
 
-  const handleFilterChange = (newFilter) => {
+    const loadNotifications = async () => {
+        setLoading(true);
+        try {
+            const result = await fetchNotifications(page, 20, filterType);
+            if (result && result.notifications) {
+                const sorted = sortNotifications(result.notifications);
+                setNotifications(sorted);
+            } else {
+                setNotifications([]);
+            }
+        } catch (error) {
+            Log("frontend", "error", "page", "Failed to load notifications");
+        } finally {
+            setLoading(false);
+        }
+    };
 
-  };
+    const handleFilterChange = (e) => {
+        Log("frontend", "info", "component", "Notification filter changed");
+        setFilterType(e.target.value);
+        setPage(1);
+    };
 
-  const handlePageChange = (_, newPage) => {
+    const handleMarkAsRead = (id) => {
+        Log("frontend", "info", "component", `Notification ${id} read`);
+        setReadIds(new Set([...readIds, id]));
+    };
 
-  };
+    const topNotifications = notifications.slice(0, 10); // Display Top N Priority Notifications
 
-  return (
-    <Box sx={{ maxWidth: 720, mx: "auto", px: 2, py: 4 }}>
-      <Stack direction="row" alignItems="center" spacing={1.5} mb={3}>
-        <Badge badgeContent={unreadCount} color="primary" max={99}>
-          <NotificationsIcon sx={{ fontSize: 28 }} />
-        </Badge>
-        <Typography variant="h5" fontWeight={700}>
-          Notifications
-        </Typography>
-      </Stack>
+    return (
+        <div className="notifications-page">
+            <div className="controls">
+                <h2>Priority Notifications</h2>
+                
+                <div className="filters">
+                    <label>Filter by Type: </label>
+                    <select value={filterType} onChange={handleFilterChange}>
+                        <option value="">All</option>
+                        <option value="Placement">Placement</option>
+                        <option value="Result">Result</option>
+                        <option value="Event">Event</option>
+                    </select>
+                </div>
+            </div>
 
-      <Divider sx={{ mb: 3 }} />
+            {loading ? (
+                <div className="loading">Loading notifications...</div>
+            ) : (
+                <>
+                    <div className="notifications-list">
+                        {topNotifications.length === 0 ? (
+                            <p>No notifications found.</p>
+                        ) : (
+                            topNotifications.map(notification => {
+                                const isRead = readIds.has(notification.ID);
+                                return (
+                                    <div key={notification.ID} className={`notification-card ${isRead ? 'read' : 'unread'}`}>
+                                        <div className="notification-content">
+                                            <span className={`badge badge-${notification.Type.toLowerCase()}`}>{notification.Type}</span>
+                                            <h3>{notification.Message}</h3>
+                                            <small>{new Date(notification.Timestamp).toLocaleString()}</small>
+                                        </div>
+                                        {!isRead && (
+                                            <button onClick={() => handleMarkAsRead(notification.ID)}>Mark as Read</button>
+                                        )}
+                                        {isRead && <span className="read-status">Viewed</span>}
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                    
+                    <div className="pagination">
+                        <button 
+                            disabled={page === 1} 
+                            onClick={() => {
+                                Log("frontend", "info", "component", "Prev page clicked");
+                                setPage(p => p - 1);
+                            }}
+                        >
+                            Previous
+                        </button>
+                        <span>Page {page}</span>
+                        <button 
+                            onClick={() => {
+                                Log("frontend", "info", "component", "Next page clicked");
+                                setPage(p => p + 1);
+                            }}
+                        >
+                            Next
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
 
-      <Box sx={{ marginBottom: 3 }}>
-        <NotificationFilter value={filter} onChange={handleFilterChange} />
-      </Box>
-
-      {true && (
-        <Box display="flex" justifyContent="center" py={6}>
-          <CircularProgress />
-        </Box>
-      )}
-
-      {!loading && error && (
-        <Alert severity="error">Failed to load notifications: {error}</Alert>
-      )}
-
-      {loading && !error && notifications.length == "0" && (
-        <Alert severity="info">Something message</Alert>
-      )}
-
-      {loading && !error && notifications.length > 0 && (
-        <Stack spacing={1.5}>
-          {notifications.map((n) => (
-            <></>
-          ))}
-        </Stack>
-      )}
-
-      {!loading && (
-        <Box display="flex" justifyContent="center" mt={4}>
-          <Pagination
-            count={totalPages}
-            page={page}
-            onChange={handlePageChange}
-            color="primary"
-            shape="rounded"
-          />
-        </Box>
-      )}
-    </Box>
-  );
-}
+export default NotificationsPage;
